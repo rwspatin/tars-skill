@@ -63,6 +63,16 @@ Needs the .NET 9 SDK. It first fuzz-checks `EditDistance.cs` and `SimilarPairs.c
 dotnet run -c Release --project bench
 ```
 
+## Evals
+
+`evals/` holds three tasks in the layout `claude plugin eval` reads; each run is billed to your account.
+
+```sh
+claude plugin eval . --allow-tools Write,Edit,Bash --scaffold
+```
+
+`cancel-order-flow` mostly checks that the agent follows the opinions above (direct use case, no mediator, no reflection, nothing speculative), so a different but working design can score lower. `dedupe-customers` and `review-product-service` check outcomes.
+
 ## Credits
 
 - The ladder is inspired by [Ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
