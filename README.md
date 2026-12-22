@@ -53,10 +53,11 @@ Claude loads it on its own when the task involves these choices. You can also as
 | [text-matching.md](skill/references/text-matching.md) | Fuzzy search and edit distance |
 | [dotnet.md](skill/references/dotnet.md) | Use cases, reflection alternatives, regex |
 | [EditDistance.cs](skill/references/EditDistance.cs) | Bounded Levenshtein, ready to copy |
+| [SimilarPairs.cs](skill/references/SimilarPairs.cs) | All near-duplicate pairs, comparing only likely candidates |
 
 ## Reproduce the numbers
 
-Needs the .NET 9 SDK. It first fuzz-checks `EditDistance.cs` against the textbook algorithm, then runs the benchmarks.
+Needs the .NET 9 SDK. It first fuzz-checks `EditDistance.cs` and `SimilarPairs.cs` against the textbook algorithm and brute force, then runs the benchmarks.
 
 ```sh
 dotnet run -c Release --project bench

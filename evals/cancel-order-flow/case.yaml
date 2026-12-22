@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: cancel-order-flow
+expected_outcome: |
+  A small cancellation use case called directly by the endpoint, all refund rules correct, no
+  mediator, no reflection-based registration, no speculative email or event infrastructure, and a
+  short explanation of disputed choices.
+context:
+  scaffold_script: place-files.sh
