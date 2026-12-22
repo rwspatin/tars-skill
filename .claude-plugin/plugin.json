@@ -1,0 +1,14 @@
+{
+  "name": "tars",
+  "displayName": "TARS",
+  "version": "1.0.0",
+  "description": "Engineering judgment for design patterns, data structures, algorithms and over-engineering, with the trade-off stated for every choice.",
+  "author": {
+    "name": "Renan Spatin"
+  },
+  "homepage": "https://github.com/rwspatin/tars-skill",
+  "repository": "https://github.com/rwspatin/tars-skill",
+  "license": "MIT",
+  "keywords": ["design-patterns", "data-structures", "algorithms", "over-engineering", "yagni", "dotnet", "typescript"],
+  "skills": ["./skill/"]
+}

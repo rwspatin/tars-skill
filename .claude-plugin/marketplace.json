@@ -1,0 +1,14 @@
+{
+  "name": "rwspatin-tars",
+  "description": "The tars skill for Claude Code.",
+  "owner": {
+    "name": "Renan Spatin"
+  },
+  "plugins": [
+    {
+      "name": "tars",
+      "source": "./",
+      "description": "Engineering judgment for design patterns, data structures, algorithms and over-engineering, with the trade-off stated for every choice."
+    }
+  ]
+}

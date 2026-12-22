@@ -1,0 +1,145 @@
+// Reproduces the numbers quoted in skill/references.
+//   dotnet run -c Release             fuzz check, then benchmarks
+//   dotnet run -c Release -- --check  fuzz check only
+using System.Collections.Frozen;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+var random = new Random(1);
+
+var mismatches = Fuzz(pairs: 400_000, maxLength: 14, alphabet: 3, limits: [0, 1, 2, 3, 4, 5, int.MaxValue])
+               + Fuzz(pairs: 2_000, maxLength: 300, alphabet: 4, limits: [5, 100, 150, 400]);
+Console.WriteLine($"EditDistance mismatches against the full matrix: {mismatches}");
+if (mismatches > 0) return 1;
+if (args.Contains("--check")) return 0;
+
+foreach (var length in new[] { 12, 200 })
+{
+    var pairs = Enumerable.Range(0, 256).Select(_ => (A: Text(length, 26), B: Text(length, 26))).ToArray();
+    var iterations = length == 12 ? 200_000 : 4_000;
+    var i = 0;
+    Measure($"len {length} full matrix", iterations, () => { var (a, b) = pairs[i++ & 255]; return Reference.FullMatrix(a, b); });
+    Measure($"len {length} one row", iterations, () => { var (a, b) = pairs[i++ & 255]; return Reference.OneRow(a, b); });
+    Measure($"len {length} bounded, k=2", iterations, () => { var (a, b) = pairs[i++ & 255]; return EditDistance.Bounded(a, b, 2); });
+}
+
+const string slug = "formacao-de-catequistas-2026";
+Measure("new Regex per call", 20_000, () => new Regex(Slugs.Pattern).IsMatch(slug) ? 1 : 0);
+Measure("new Regex(Compiled) per call", 300, () => new Regex(Slugs.Pattern, RegexOptions.Compiled).IsMatch(slug) ? 1 : 0);
+Measure("Regex.IsMatch static", 200_000, () => Regex.IsMatch(slug, Slugs.Pattern) ? 1 : 0);
+Measure("static readonly Compiled", 200_000, () => Slugs.Compiled.IsMatch(slug) ? 1 : 0);
+Measure("GeneratedRegex", 200_000, () => Slugs.Generated().IsMatch(slug) ? 1 : 0);
+Measure("hand-written loop", 200_000, () => Slugs.Loop(slug) ? 1 : 0);
+
+var keys = Enumerable.Range(0, 1_000).Select(n => $"key-{n * 7919}").ToArray();
+Measure("build Dictionary, 1000", 2_000, () => keys.ToDictionary(k => k).Count);
+Measure("build FrozenDictionary, 1000", 400, () => keys.ToFrozenDictionary(k => k).Count);
+
+foreach (var n in new[] { 4, 8, 16, 64 })
+{
+    var list = keys.Take(n).ToList();
+    var set = list.ToHashSet();
+    var i = 0;
+    Measure($"List.Contains, n={n}", 300_000, () => list.Contains(list[i++ % n]) ? 1 : 0);
+    Measure($"HashSet.Contains, n={n}", 300_000, () => set.Contains(list[i++ % n]) ? 1 : 0);
+}
+return 0;
+
+string Text(int length, int alphabet)
+{
+    var chars = new char[length];
+    for (var i = 0; i < length; i++) chars[i] = (char)('a' + random.Next(alphabet));
+    return new string(chars);
+}
+
+int Fuzz(int pairs, int maxLength, int alphabet, int[] limits)
+{
+    var wrong = 0;
+    for (var n = 0; n < pairs; n++)
+    {
+        string a = Text(random.Next(maxLength), alphabet), b = Text(random.Next(maxLength), alphabet);
+        var expected = Reference.FullMatrix(a, b);
+        if (Reference.OneRow(a, b) != expected) wrong++;
+        foreach (var limit in limits)
+        {
+            var actual = EditDistance.Bounded(a, b, limit);
+            if (expected <= limit ? actual != expected : actual <= limit) wrong++;
+        }
+    }
+    return wrong;
+}
+
+static void Measure(string name, int iterations, Func<int> run)
+{
+    // Rounds with pauses let tiered JIT finish before timing.
+    for (var round = 0; round < 6; round++)
+    {
+        for (var i = 0; i < iterations / 4; i++) run();
+        Thread.Sleep(60);
+    }
+
+    var best = double.MaxValue;
+    long bytes = 0;
+    for (var round = 0; round < 5; round++)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+        for (var i = 0; i < iterations; i++) run();
+        best = Math.Min(best, watch.Elapsed.TotalNanoseconds / iterations);
+        bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
+    }
+    Console.WriteLine(FormattableString.Invariant($"{name,-32}{best,12:F1} ns {bytes,8} B"));
+}
+
+static class Reference
+{
+    public static int FullMatrix(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return d[a.Length, b.Length];
+    }
+
+    public static int OneRow(string a, string b)
+    {
+        if (a.Length > b.Length) (a, b) = (b, a);
+        Span<int> row = a.Length < 256 ? stackalloc int[a.Length + 1] : new int[a.Length + 1];
+        for (var j = 0; j < row.Length; j++) row[j] = j;
+        for (var i = 1; i <= b.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= a.Length; j++)
+            {
+                var cost = a[j - 1] == b[i - 1] ? diagonal : 1 + Math.Min(diagonal, Math.Min(row[j], row[j - 1]));
+                diagonal = row[j];
+                row[j] = cost;
+            }
+        }
+        return row[a.Length];
+    }
+}
+
+static partial class Slugs
+{
+    public const string Pattern = @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z";
+    public static readonly Regex Compiled = new(Pattern, RegexOptions.Compiled);
+
+    [GeneratedRegex(Pattern)]
+    public static partial Regex Generated();
+
+    public static bool Loop(string s)
+    {
+        if (s.Length == 0 || s[0] == '-' || s[^1] == '-') return false;
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] == '-') { if (s[i - 1] == '-') return false; }
+            else if (!char.IsAsciiLetterLower(s[i]) && !char.IsAsciiDigit(s[i])) return false;
+        }
+        return true;
+    }
+}
