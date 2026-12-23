@@ -1,0 +1,173 @@
+# harness/security: the GitHub-side boundary of the harness (ADR 0003). The agent's hooks are
+# a tripwire on the developer's machine; this check runs where the agent cannot reach, and
+# bin/github-protect makes it a required status check with push protection on.
+#
+# Use: copy to .github/workflows/harness-security.yml. The job name is the check name,
+# `harness/security`. Called from another workflow instead
+# (`uses: <owner>/<repo>/.github/workflows/harness-security.yml@<sha>`), the check is named
+# `<caller job> / harness/security`; require that name.
+#
+# Tools are installed from pinned versions with integrity checks: Go modules through the Go
+# checksum database, zizmor through pip --require-hashes. Actions are pinned by commit SHA.
+#
+# Node repos are held to pnpm (contexts/personal/node-pnpm.md): an npm/yarn lockfile next to a
+# package.json, or a workflow that installs with pnpm without --frozen-lockfile, fails the
+# check (ADR 0005). A repo that keeps another package manager (client or work repos on npm,
+# forks) sets NODE_PACKAGE_MANAGER below (or the node-package-manager input) to its name.
+name: harness-security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_call:
+    inputs:
+      node-package-manager:
+        description: "Node package manager the repo standardizes on; anything but pnpm skips the lockfile checks"
+        type: string
+        required: false
+        default: pnpm
+
+permissions: {}
+
+concurrency:
+  group: harness-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: harness/security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      GOTOOLCHAIN: auto
+      GITLEAKS_VERSION: v8.30.1
+      OSV_SCANNER_VERSION: v2.7.1
+      ACTIONLINT_VERSION: v1.7.12
+      ZIZMOR_VERSION: 1.33.1
+      ZIZMOR_SHA256_LINUX_X64: 49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install scanners
+        run: |
+          set -euo pipefail
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          go install "github.com/google/osv-scanner/v2/cmd/osv-scanner@${OSV_SCANNER_VERSION}"
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          printf 'zizmor==%s --hash=sha256:%s\n' "$ZIZMOR_VERSION" "$ZIZMOR_SHA256_LINUX_X64" >"$RUNNER_TEMP/zizmor.txt"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --no-deps --only-binary :all: --require-hashes -r "$RUNNER_TEMP/zizmor.txt"
+          { go env GOPATH | sed 's#$#/bin#'; echo "$RUNNER_TEMP/zizmor/bin"; } >>"$GITHUB_PATH"
+
+      - name: Secrets (gitleaks over the commits of this change)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          range=""
+          if [ -n "${BASE_SHA:-}" ] && ! printf '%s' "$BASE_SHA" | grep -qE '^0+$' \
+             && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            range="${BASE_SHA}..HEAD"
+          fi
+          # No usable base (first push, workflow_call): the whole history.
+          gitleaks git --redact --no-banner --exit-code 1 ${range:+--log-opts="$range"} .
+
+      # Fails only on vulnerabilities this change introduces: pre-existing ones are reported
+      # (as a warning) but do not block, or every PR would fail until all of them are fixed.
+      - name: Dependencies (osv-scanner, new findings only)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          scan() {  # scan <dir> <out.json>; osv-scanner exits 1 when it finds vulnerabilities
+            rc=0; osv-scanner scan source --recursive --allow-no-lockfiles --format json "$1" >"$2" || rc=$?
+            [ "$rc" -le 1 ] || { echo "osv-scanner failed (exit $rc)"; exit "$rc"; }
+          }
+          ids() {
+            jq -r '.results[]?.packages[]? as $p | $p.vulnerabilities[]?.id as $id
+                   | "\($p.package.ecosystem)/\($p.package.name)/\($id)"' "$1" | sort -u
+          }
+          scan . "$RUNNER_TEMP/head.json"; ids "$RUNNER_TEMP/head.json" >"$RUNNER_TEMP/head.ids"
+          if [ -n "${BASE_SHA:-}" ] && ! printf '%s' "$BASE_SHA" | grep -qE '^0+$' \
+             && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA" >/dev/null
+            scan "$RUNNER_TEMP/base" "$RUNNER_TEMP/base.json"; ids "$RUNNER_TEMP/base.json" >"$RUNNER_TEMP/base.ids"
+          else
+            # No base (first push, workflow_call): report everything, block nothing.
+            cp "$RUNNER_TEMP/head.ids" "$RUNNER_TEMP/base.ids"
+          fi
+          comm -12 "$RUNNER_TEMP/base.ids" "$RUNNER_TEMP/head.ids" | sed 's/^/::warning::pre-existing vulnerability /'
+          new="$(comm -13 "$RUNNER_TEMP/base.ids" "$RUNNER_TEMP/head.ids")"
+          if [ -n "$new" ]; then
+            printf '%s\n' "$new" | sed 's/^/::error::new vulnerability /'
+            exit 1
+          fi
+
+      - name: Workflows (zizmor, actionlint)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -d .github/workflows ]; then
+            zizmor --persona=regular --min-severity medium .github/workflows
+            actionlint
+          else
+            echo "no .github/workflows: nothing to lint"
+          fi
+
+      # A repo that keeps npm/yarn on purpose (a fork that follows its upstream) sets this to
+      # that manager's name; only `pnpm` runs the checks.
+      - name: Package manager (pnpm lockfiles, frozen installs)
+        env:
+          NODE_PACKAGE_MANAGER: ${{ inputs.node-package-manager || 'pnpm' }}
+        run: |
+          set -euo pipefail
+          if [ "$NODE_PACKAGE_MANAGER" != pnpm ]; then
+            echo "node package manager is '$NODE_PACKAGE_MANAGER': pnpm checks skipped"
+            exit 0
+          fi
+          fail=0
+          tracked="$RUNNER_TEMP/pm-tracked.txt"
+          git -c core.quotePath=false ls-files >"$tracked"
+          while IFS= read -r lock; do
+            dir="$(dirname "$lock")"
+            manifest="package.json"; [ "$dir" = . ] || manifest="$dir/package.json"
+            if grep -qxF -- "$manifest" "$tracked"; then
+              echo "::error file=$lock::$lock sits next to $manifest; this repo uses pnpm: run pnpm import, delete $lock and commit pnpm-lock.yaml"
+              fail=1
+            fi
+          done < <(grep -E '(^|/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock)$' "$tracked" || true)
+          # Each command of a line (split on ; & |) that is `pnpm [options] install|i` without
+          # --frozen-lockfile can rewrite the lockfile. Comments are skipped; keep the flag on
+          # the same line as the install. A word that is another pnpm command (exec, dlx, run,
+          # ...) ends the search; any other word is taken as an option's value.
+          while IFS= read -r wf; do
+            while IFS= read -r line; do
+              echo "::error file=$wf,line=$line::an install without --frozen-lockfile can rewrite the lockfile in CI; add --frozen-lockfile to it"
+              fail=1
+            done < <(awk '
+              /^[[:space:]]*#/ { next }
+              {
+                n = split($0, seg, /[;&|]+/)
+                for (i = 1; i <= n; i++) {
+                  m = split(seg[i], w, /[[:space:]]+/); p = 0; hit = 0; frozen = 0
+                  for (j = 1; j <= m; j++) {
+                    if (!p) { if (w[j] ~ /(^|[^[:alnum:]_.-])pnpm$/) p = 1; continue }
+                    if (w[j] == "--frozen-lockfile") { frozen = 1; continue }
+                    if (w[j] ~ /^(--filter|-F|-C|--dir|--workspace-dir|--reporter|--loglevel|--store-dir|--virtual-store-dir|--modules-dir|--lockfile-dir|--cache-dir|--state-dir|--global-dir|--config-dir|--registry|--node-linker|--package-import-method|--network-concurrency|--child-concurrency|--resolution-mode)$/) { j++; continue }
+                    if (w[j] ~ /^-/) continue
+                    if (w[j] == "install" || w[j] == "i") hit = 1
+                    else if (!hit && w[j] ~ /^(exec|dlx|x|run|create|add|remove|rm|update|up|import|test|t|publish|pack|why|list|ls|outdated|audit|store|env|link|unlink|rebuild|prune|fetch|deploy|patch|patch-commit|approve-builds|config|init|start|licenses|self-update|setup|dedupe|root|bin|doctor|server|cat-file|find-hash|sbom|help|completion)$/) break
+                  }
+                  if (hit && !frozen) { print NR; break }
+                }
+              }' "$wf")
+          done < <(grep -E '^\.github/workflows/[^/]+\.ya?ml$' "$tracked" || true)
+          exit "$fail"
