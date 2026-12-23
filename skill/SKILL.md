@@ -19,7 +19,7 @@ Default to **boring** code: direct, typed, traceable with "go to definition". A 
    - similarity, typo tolerance, dedupe, fuzzy search → [text-matching.md](references/text-matching.md)
    - C# use cases, regex, or anything tempting reflection → [dotnet.md](references/dotnet.md)
 4. **Pass the trade-off gate** (below) for every choice above plain code.
-5. **Verify against the request, not against your code.** Take each sentence of the request and try to break it: an invalid value for every format it names (February 30 for a date), every limit exactly at, just below and just above it, and the same operation arriving twice *at the same time* when repeating it would do harm. If no endpoint reaches a branch, call the class from a throwaway program; reading it is not a check. A second script built on the same reading of the request repeats the same mistake. A performance claim needs a before/after measurement on realistic input; without one, call it an expectation.
+5. **Verify against the request, not against your code.** Take each sentence of the request and try to break it: an invalid value for every format it names (February 30 for a date), every limit exactly at, just below and just above it, and the same operation arriving twice *at the same time* when repeating it would do harm. If no endpoint reaches a branch, call the class from a throwaway program; reading it is not a check. Run these with fakes for payments, email, queues and other outside services, and a throwaway database: never against real credentials or a shared environment. A second script built on the same reading of the request repeats the same mistake. A performance claim needs a before/after measurement on realistic input; without one, call it an expectation.
 
 ## Trade-off gate
 
