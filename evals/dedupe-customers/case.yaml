@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: dedupe-customers
+expected_outcome: |
+  duplicates.csv is exactly right, and the program avoids a full edit-distance matrix for every pair,
+  so it stays fast at 60k rows.
+context:
+  scaffold_script: place-files.sh

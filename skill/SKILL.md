@@ -29,11 +29,11 @@ Default to **boring** code: direct, typed, traceable with "go to definition". A 
 - **Costs**: time and memory in Big-O *and* at the real n; allocations; build or warm-up cost; extra files and indirection.
 - **Plain alternative**: what is the simplest version, and at what point does it stop being enough?
 
-Report only choices a reviewer could dispute:
+Report only choices a reviewer could dispute. The reader has not seen this skill: argue from the effect on their code ("a new field would be exported silently") and leave out its rule names, smell names and file names. For example:
 
 > `HashSet` for the ID lookup: expected O(1) instead of O(n) across ~5k rows per request; costs one extra set per request. A list is enough below a few dozen IDs.
 
-A deliberate simplification with a known ceiling gets a comment stating the ceiling and when to upgrade.
+A deliberate simplification with a known ceiling gets a one-line comment: the ceiling and when to upgrade. Measurements and reasoning go in the report, not in the code.
 
 ## House rules
 
@@ -50,11 +50,12 @@ If a house rule truly blocks the task, stop and show the user the case.
 
 ## Over-engineering smells
 
-In a review, report each with the simpler replacement and what would justify keeping it:
+In a review, order findings by what hurts in production today, then latent bugs, then ceremony. Each ceremony finding gives the simpler replacement and ends with **Keep it if:** the concrete fact that would justify it, since the reader knows callers and plans you cannot see. Smells:
 
 - an interface with one implementation and no test, I/O boundary or layer rule needing it
 - a factory that only calls `new`; a wrapper that only forwards
 - options, generics or extension points with a single caller or value
+- a generic repository over an ORM, especially one that can only fetch by id or fetch all: callers end up filtering in memory. Query the ORM, or add one method shaped like the real query
 - a base class used to share helpers
 - a cache with no measured slow path, size limit or invalidation rule
 - a queue, event or microservice where a method call in the same transaction works

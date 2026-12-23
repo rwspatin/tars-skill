@@ -10,7 +10,9 @@ var random = new Random(1);
 var mismatches = Fuzz(pairs: 400_000, maxLength: 14, alphabet: 3, limits: [0, 1, 2, 3, 4, 5, int.MaxValue])
                + Fuzz(pairs: 2_000, maxLength: 300, alphabet: 4, limits: [5, 100, 150, 400]);
 Console.WriteLine($"EditDistance mismatches against the full matrix: {mismatches}");
-if (mismatches > 0) return 1;
+var joinMismatches = FuzzPairs(rounds: 4_000);
+Console.WriteLine($"SimilarPairs mismatches against comparing every pair: {joinMismatches}");
+if (mismatches + joinMismatches > 0) return 1;
 if (args.Contains("--check")) return 0;
 
 foreach (var length in new[] { 12, 200 })
@@ -21,6 +23,17 @@ foreach (var length in new[] { 12, 200 })
     Measure($"len {length} full matrix", iterations, () => { var (a, b) = pairs[i++ & 255]; return Reference.FullMatrix(a, b); });
     Measure($"len {length} one row", iterations, () => { var (a, b) = pairs[i++ & 255]; return Reference.OneRow(a, b); });
     Measure($"len {length} bounded, k=2", iterations, () => { var (a, b) = pairs[i++ & 255]; return EditDistance.Bounded(a, b, 2); });
+}
+
+foreach (var n in new[] { 3_000, 60_000 })
+{
+    var names = Names(n);
+    var clock = Stopwatch.StartNew();
+    var found = SimilarPairs.Find(names, 2).Count;
+    Console.WriteLine($"{n} names, SimilarPairs k=2: {clock.Elapsed.TotalSeconds:F2} s, {found} pairs");
+    clock.Restart();
+    found = EveryPair(names, 2).Count;
+    Console.WriteLine($"{n} names, every pair + bounded k=2: {clock.Elapsed.TotalSeconds:F2} s, {found} pairs");
 }
 
 const string slug = "formacao-de-catequistas-2026";
@@ -44,6 +57,60 @@ foreach (var n in new[] { 4, 8, 16, 64 })
     Measure($"HashSet.Contains, n={n}", 300_000, () => set.Contains(list[i++ % n]) ? 1 : 0);
 }
 return 0;
+
+List<(int, int, int)> EveryPair(IReadOnlyList<string> texts, int max)
+{
+    var pairs = new List<(int, int, int)>();
+    for (var i = 0; i < texts.Count; i++)
+        for (var j = 0; j < i; j++)
+            if (EditDistance.Bounded(texts[j], texts[i], max) is var d && d <= max) pairs.Add((j, i, d));
+    return pairs;
+}
+
+int FuzzPairs(int rounds)
+{
+    var wrong = 0;
+    for (var n = 0; n < rounds; n++)
+    {
+        var texts = Enumerable.Range(0, 30).Select(_ => Text(random.Next(12), 2)).ToArray();
+        var max = n % 5;
+        if (!SimilarPairs.Find(texts, max).Order().SequenceEqual(EveryPair(texts, max).Order())) wrong++;
+
+        // Longer texts at every supported distance. Random ones are never this close, so edit copies of one text.
+        var original = Text(random.Next(20, 60), 4);
+        max = n % 11;
+        texts = Enumerable.Range(0, 12).Select(_ => Edited(original, random.Next(max + 2))).ToArray();
+        if (!SimilarPairs.Find(texts, max).Order().SequenceEqual(EveryPair(texts, max).Order())) wrong++;
+    }
+    return wrong;
+}
+
+string Edited(string text, int edits)
+{
+    for (var n = 0; n < edits; n++)
+    {
+        var at = random.Next(text.Length);
+        text = random.Next(3) switch
+        {
+            0 => text.Remove(at, 1),
+            1 => text.Insert(at, Text(1, 4)),
+            _ => text.Remove(at, 1).Insert(at, Text(1, 4)),
+        };
+    }
+    return text;
+}
+
+// Four words from small lists, like real names: many texts share whole words. 5% are typos of an earlier one.
+string[] Names(int count)
+{
+    var words = Enumerable.Range(0, 65).Select(_ => Text(random.Next(4, 11), 26)).ToArray();
+    var names = new string[count];
+    for (var i = 0; i < count; i++)
+        names[i] = i > 0 && random.Next(20) == 0
+            ? names[random.Next(i)].Remove(random.Next(8), 1)
+            : string.Join(' ', words[random.Next(25)], words[random.Next(25, 65)], words[random.Next(25, 65)], words[random.Next(25, 65)]);
+    return names;
+}
 
 string Text(int length, int alphabet)
 {

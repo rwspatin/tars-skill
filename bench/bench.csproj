@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../skill/references/EditDistance.cs" />
+    <Compile Include="../skill/references/SimilarPairs.cs" />
   </ItemGroup>
 </Project>
