@@ -1,0 +1,34 @@
+quote correios SP SP 2.5
+quote correios SP RJ 30
+quote correios SP RJ 30.1
+quote fedex SP RJ 1
+quote fedex SP RJ 68
+quote fedex SP RJ 69
+quote dhl SP RJ 20.1
+quote dhl SP RJ 71
+quote ups SP RJ 1
+label correios SP RJ 2.5
+label correios SP RJ 31
+label fedex SP RJ 2.5
+label dhl SP RJ 2.5
+label ups SP RJ 1
+days correios SP SP 1
+days correios SP RJ 1
+days correios SP RJ 99
+days fedex SP RJ 1
+days dhl SP RJ 20
+days dhl SP RJ 21
+days ups SP RJ 1
+track correios AbC1
+track fedex AbC1
+track dhl AbC1
+track ups AbC1
+quote loggi SP SP 2.5
+quote loggi SP SP 25
+quote loggi SP SP 25.5
+quote loggi SP RJ 2
+quote loggi SP RJ 30
+label loggi SP SP 2.5
+label loggi SP RJ 30
+days loggi SP SP 2
+track loggi AbC1

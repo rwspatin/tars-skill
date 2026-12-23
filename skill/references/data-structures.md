@@ -30,6 +30,7 @@ Apple M4, .NET 9, short string keys. Use the shape, not the digits; measure on y
 ## Checks
 
 - `Contains`, `Find`, `First` or `await` on I/O inside a loop: is this O(n·m), or N+1 queries?
+- What limits the number of keys? Anything a client can choose (path, user agent, search term, IP) grows without limit on a public system, even when real usage has few values. Only a cap on entries or bytes bounds it, and a cap drops data, so make the program say when it was reached. Expiry helps with normal traffic, not with a flood inside one window. Without a cap, state plainly that memory grows with it.
 - Presize (`new List<T>(count)`) when the count is known.
 - Slices may share memory: Node's `Buffer.subarray`, typed-array `subarray` and .NET `Span`/`Memory` are views, so writing to one changes the other and a small view keeps the whole buffer alive. `Array.prototype.slice` copies (shallow).
 - Large results: page or stream them.

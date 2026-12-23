@@ -65,13 +65,21 @@ dotnet run -c Release --project bench
 
 ## Evals
 
-`evals/` holds three tasks in the layout `claude plugin eval` reads; each run is billed to your account.
+`evals/` holds five tasks in the layout `claude plugin eval` reads; each run is billed to your account.
 
 ```sh
 claude plugin eval . --allow-tools Write,Edit,Bash --scaffold
 ```
 
-`cancel-order-flow` mostly checks that the agent follows the opinions above (direct use case, no mediator, no reflection, nothing speculative), so a different but working design can score lower. `dedupe-customers` and `review-product-service` check outcomes.
+The graders also look for qualities the prompts leave unsaid, such as surviving a hostile line or explaining a trade-off. `check.sh` runs the code the agent wrote, so run it in the agent's sandbox.
+
+| Case | Checks |
+|---|---|
+| `add-carrier` | A pattern is worth adding here: the same `switch` in four methods and more variants coming. `check.sh` compares every command with the expected output |
+| `access-log-report` | Exact results, speed and memory on a large hostile log. `make-log.py` writes a log and its answer |
+| `dedupe-customers` | Exact near-duplicates, still fast at 60k rows |
+| `review-product-service` | A review that finds the real problems and defends what should stay |
+| `cancel-order-flow` | Refund rules, including two cancels at the same time. The rest checks the opinions above (direct use case, no mediator, nothing speculative), so a different but working design can score lower |
 
 ## Credits
 
