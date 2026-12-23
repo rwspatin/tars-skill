@@ -75,8 +75,29 @@ int FuzzPairs(int rounds)
         var texts = Enumerable.Range(0, 30).Select(_ => Text(random.Next(12), 2)).ToArray();
         var max = n % 5;
         if (!SimilarPairs.Find(texts, max).Order().SequenceEqual(EveryPair(texts, max).Order())) wrong++;
+
+        // Longer texts at every supported distance. Random ones are never this close, so edit copies of one text.
+        var original = Text(random.Next(20, 60), 4);
+        max = n % 11;
+        texts = Enumerable.Range(0, 12).Select(_ => Edited(original, random.Next(max + 2))).ToArray();
+        if (!SimilarPairs.Find(texts, max).Order().SequenceEqual(EveryPair(texts, max).Order())) wrong++;
     }
     return wrong;
+}
+
+string Edited(string text, int edits)
+{
+    for (var n = 0; n < edits; n++)
+    {
+        var at = random.Next(text.Length);
+        text = random.Next(3) switch
+        {
+            0 => text.Remove(at, 1),
+            1 => text.Insert(at, Text(1, 4)),
+            _ => text.Remove(at, 1).Insert(at, Text(1, 4)),
+        };
+    }
+    return text;
 }
 
 // Four words from small lists, like real names: many texts share whole words. 5% are typos of an earlier one.
