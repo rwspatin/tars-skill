@@ -19,21 +19,23 @@ Default to **boring** code: direct, typed, traceable with "go to definition". A 
    - similarity, typo tolerance, dedupe, fuzzy search → [text-matching.md](references/text-matching.md)
    - C# use cases, regex, or anything tempting reflection → [dotnet.md](references/dotnet.md)
 4. **Pass the trade-off gate** (below) for every choice above plain code.
-5. **Verify.** Test the behavior and its edge cases. A performance claim needs a before/after measurement on realistic input; without one, call it an expectation.
+5. **Verify against the request, not against your code.** Take each sentence of the request and try to break it: an invalid value for every format it names (February 30 for a date), every limit exactly at, just below and just above it, and the same operation arriving twice *at the same time* when repeating it would do harm. If no endpoint reaches a branch, call the class from a throwaway program; reading it is not a check. Run these with fakes for payments, email, queues and other outside services, and a throwaway database: never against real credentials or a shared environment. A second script built on the same reading of the request repeats the same mistake. A performance claim needs a before/after measurement on realistic input; without one, call it an expectation.
 
 ## Trade-off gate
 
 "It depends" is a complete answer only together with *on what*. Answer in one line each. If an answer is missing, use the plain version.
 
 - **Buys**: which pressure from step 1 does it remove?
-- **Costs**: time and memory in Big-O *and* at the real n; allocations; build or warm-up cost; extra files and indirection.
+- **Costs**: time and memory in Big-O *and* at the real n; allocations; build or warm-up cost; extra files and indirection. For anything that accumulates, name who chooses the keys: if clients do (paths, search terms, IPs), memory grows with them, however few there are in normal use.
 - **Plain alternative**: what is the simplest version, and at what point does it stop being enough?
 
-Report only choices a reviewer could dispute. The reader has not seen this skill: argue from the effect on their code ("a new field would be exported silently") and leave out its rule names, smell names and file names. For example:
+Report only choices a reviewer could dispute. The reader has not seen this skill: argue from the effect on their code ("a new field would be exported silently") and leave out its rule names, smell names, file names and the skill itself. For example:
 
 > `HashSet` for the ID lookup: expected O(1) instead of O(n) across ~5k rows per request; costs one extra set per request. A list is enough below a few dozen IDs.
 
 A deliberate simplification with a known ceiling gets a one-line comment: the ceiling and when to upgrade. Measurements and reasoning go in the report, not in the code.
+
+Before finishing, reread the comments and the report and rewrite any sentence that justifies itself with "house rule", "smell", "the skill" or a source's name: give the effect instead.
 
 ## House rules
 

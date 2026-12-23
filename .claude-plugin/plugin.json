@@ -1,7 +1,7 @@
 {
   "name": "tars",
   "displayName": "TARS",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Engineering judgment for design patterns, data structures, algorithms and over-engineering, with the trade-off stated for every choice.",
   "author": {
     "name": "Renan Spatin"

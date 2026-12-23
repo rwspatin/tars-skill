@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: add-carrier
+expected_outcome: |
+  Loggi works, current carriers behave exactly as before, and each carrier's rules live together, so
+  the next carrier is one new type plus one registration. No layers beyond that.
+context:
+  scaffold_script: place-files.sh
